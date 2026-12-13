@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>هاربر بون | رصف 6 — شقة العرض</title>
+<meta name="description" content="جولة ثلاثية الأبعاد داخل شقة العرض في مشروع هاربر بون (رصف 6) بحي البستان في الخبر.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="intro.css?v=2">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif; color: #f4efe8; user-select: none; -webkit-user-select: none;
+    touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; outline: 0; }
+  #view.drag { cursor: grabbing; }
+  /* the only words on the page: how to move, shown for a few seconds after the tour starts (and a plain message if loading fails) */
+  #hint { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); max-width: calc(100vw - 40px); box-sizing: border-box;
+    font-size: 13px; line-height: 1.6; text-align: center; background: rgba(12,12,14,.46); padding: 9px 18px; border-radius: 999px; pointer-events: none;
+    opacity: 0; transition: opacity .8s ease; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #hint.on { opacity: 1; }
+  #hint.err { bottom: auto; top: 50%; transform: translate(-50%, -50%); border-radius: 14px; }
+  #joy { position: fixed; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 1px solid rgba(244,239,232,.35);
+    background: rgba(18,18,20,.22); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); pointer-events: none; opacity: 0; transition: opacity .15s ease; }
+  #joy i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(244,239,232,.85); }
+  #joy.on { opacity: 1; }
+  #intro { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hint" role="status"></div>
+<div id="joy"><i></i></div>
+<!-- the intro layer (above the canvas). intro.js loads the viewer module named in data-tour once the opening flight has landed (at once with ?auto=1);
+     the tour then warms up behind the intro and takes no input until startTour(). -->
+<div id="intro" data-tour="tour.js?v=8" data-warm="apt/apt_ktx.glb"></div>
+<script>
+// Hooks for the intro layer (defined before the tour module loads, so they exist from the first line of any later script):
+//   window.tourReady       Promise: resolves when the interior is loaded and every shader is built (rejects if loading fails)
+//   window.tourProgress    0..1 while loading; window.onTourProgress = p => {...} is called on every change if you define it
+//   window.startTour()     places the visitor at the start pose and turns the controls on (waits for tourReady if called early)
+// Also: 'tourready' / 'tourerror' events on window. index.html?auto=1 starts the tour by itself (and hides an empty #intro).
+(function () {
+  var T = window.__tour = {};
+  window.tourProgress = 0;
+  window.tourReady = new Promise(function (res, rej) { T.resolve = res; T.reject = rej; });
+  window.tourReady.catch(function () {});
+  window.startTour = function () { return window.tourReady.then(function () { T.start(); }); };
+})();
+</script>
+<script type="module" src="intro.js?v=2"></script>
+</body>
+</html>
