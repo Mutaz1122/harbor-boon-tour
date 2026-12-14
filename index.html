@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>هاربر بون | رصف 6 — شقة العرض</title>
-<meta name="description" content="جولة ثلاثية الأبعاد داخل شقة العرض في مشروع هاربر بون (رصف 6) بحي البستان في الخبر.">
+<meta name="description" content="جولة ثلاثية الأبعاد داخل شقة العرض في مشروع هاربر بون (رصف 6) بحي البستان في الخبر — تسويق شركة فيرا العقارية.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="intro.css?v=2">
+<link rel="stylesheet" href="intro.css?v=3">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif; color: #f4efe8; user-select: none; -webkit-user-select: none;
@@ -41,7 +41,7 @@
 <div id="joy"><i></i></div>
 <!-- the intro layer (above the canvas). intro.js loads the viewer module named in data-tour once the opening flight has landed (at once with ?auto=1);
      the tour then warms up behind the intro and takes no input until startTour(). -->
-<div id="intro" data-tour="tour.js?v=12" data-warm="apt/apt_ktx.glb"></div>
+<div id="intro" data-tour="tour.js?v=13" data-warm="apt/apt_ktx.glb"></div>
 <script>
 // Hooks for the intro layer (defined before the tour module loads, so they exist from the first line of any later script):
 //   window.tourReady       Promise: resolves when the interior is loaded and every shader is built (rejects if loading fails)
@@ -56,6 +56,6 @@
   window.startTour = function () { return window.tourReady.then(function () { T.start(); }); };
 })();
 </script>
-<script type="module" src="intro.js?v=2"></script>
+<script type="module" src="intro.js?v=3"></script>
 </body>
 </html>

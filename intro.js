@@ -1,5 +1,5 @@
-// Opening scene: a slow descent from above Al Khobar onto the site (satellite imagery), down the real facade to the show apartment,
-// then one marker, one card, one button. Talks to the viewer only through window.tourReady / tourProgress / startTour().
+// Opening scene: the marketer's cover (name and logo, one button), then a slow descent from above Al Khobar onto the site (satellite
+// imagery), down the real facade to the show apartment, then one marker, one card, one button. Talks to the viewer only through window.tourReady / tourProgress / startTour().
 // The viewer module is loaded from here once the descent is over (at once with ?auto=1), so its warm-up never stutters the flight;
 // the model file itself is fetched during the flight (data-warm) so it is already in the browser cache by then.
 const root = document.getElementById('intro');
@@ -32,7 +32,7 @@ const kmText = p => { const d = km(p); return (d < 1.5 ? '1' : String(Math.round
 const near = PLACES.filter(p => !p.far).sort((a, b) => km(a) - km(b));
 
 if (AUTO) { root.hidden = true; loadTour(); }
-else root.innerHTML = `
+else root.classList.add('covered'), root.innerHTML = `
   <canvas class="sky" aria-hidden="true"></canvas>
   <div class="veil"></div>
   <div class="places" aria-hidden="true"></div>
@@ -50,6 +50,16 @@ else root.innerHTML = `
     <h1>تجوّل داخل الشقة من مكانك</h1>
     <p class="hint"><i></i>اضغط العلامة على المبنى</p>
   </div>
+  <section class="cover" aria-labelledby="hbCoverTitle">
+    <img class="mark" src="brand/vera_outline.png" alt="" aria-hidden="true" draggable="false">
+    <div class="in">
+      <img class="logo" src="brand/vera_dark.png" width="960" height="306" alt="فيرا العقارية — Vera Real Estate" draggable="false">
+      <p class="who">شركة فيرا العقارية <span>تقدّم</span></p>
+      <h1 id="hbCoverTitle">هاربر بون <small>رصف 6</small></h1>
+      <p class="what">جولة ثلاثية الأبعاد داخل شقة العرض · حي البستان، الخبر</p>
+      <button class="go" type="button">استكشف المشروع</button>
+    </div>
+  </section>
   <section class="card" id="hbCard" role="dialog" aria-labelledby="hbCardTitle" tabindex="-1">
     <button class="x" type="button" aria-label="إغلاق البطاقة">×</button>
     <div class="scroll">
@@ -66,11 +76,12 @@ else root.innerHTML = `
         <div><dt>المجلس</dt><dd>4.0 × 5.2 م · دورة ضيوف</dd></div>
         <div><dt>المعيشة والطعام</dt><dd>6.0 × 4.1 م · بلكونة</dd></div>
         <div><dt>المطبخ</dt><dd>مفتوح على الصالة</dd></div>
-        <div><dt>الغرفة الرئيسية</dt><dd>3.0 × 5.2 م · حمام وبلكونة</dd></div>
+        <div><dt>الغرفة الرئيسية</dt><dd>3.1 × 5.2 م · حمام وبلكونة</dd></div>
         <div><dt>غرفتا نوم</dt><dd>3.0 × 3.95 م لكل غرفة</dd></div>
       </dl>
       <h3>حول المشروع <small>مسافة مباشرة تقريبية</small></h3>
       <ul class="near">${near.map(p => `<li><span>${p.s || p.n}</span><b>${kmText(p)}</b></li>`).join('')}</ul>
+      <a class="by" href="https://vera.com.sa" target="_blank" rel="noopener"><span>التسويق العقاري</span><img src="brand/vera_light.png" width="720" height="229" alt="فيرا العقارية" draggable="false"></a>
     </div>
     <div class="act">
       <button class="start" type="button"><span class="fill"></span><span class="t">ابدأ الجولة</span></button>
@@ -88,6 +99,7 @@ const cv = $('.sky'), ctx = cv.getContext('2d', { alpha: false }), placesEl = $(
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let ready = false, wanted = false, gone = false, landed = false;
+const coverEl = $('.cover'), goBtn = $('.go'); let held = true;        // the cover is up: the first view loads behind it, nothing moves yet
 
 // ---------------------------------------------------------------- layout: the square photo always covers the screen, the marker stays in view
 let vw = 1, vh = 1, dpr = 1, lod = 0, tilt = 0;
@@ -212,16 +224,25 @@ function frame(now) {
 function fly() {
   for (let i = 0; i <= 64; i++) want(cam(i / 64));               // every tile of the route, queued in the order the flight needs them
   pump(); warm();
-  const c0 = cam(0), t0 = performance.now(); hud(c0, 0);
+  const c0 = cam(0); let t0 = performance.now(), was = held; hud(c0, 0);
   (function hold() {                                           // take off once the first view is sharp (or after 4 s on a slow line)
     if (landed || flying) return;
     if (dirty) { dirty = false; render(c0); }
+    if (held) return requestAnimationFrame(hold);              // waiting behind the cover
+    if (was) { was = false; t0 = performance.now() - 500; }    // the cover takes its time to lift
     const el = performance.now() - t0;
     if (loadedShare(c0) === 1 && el > 1100 || el > 4000) { root.classList.add('fly'); flying = true; wall0 = last = performance.now(); raf = requestAnimationFrame(frame); }
     else requestAnimationFrame(hold);
   })();
 }
+function uncover(focus) {
+  if (!held) return; held = false; root.classList.remove('covered'); coverEl.setAttribute('aria-hidden', 'true'); goBtn.tabIndex = -1;
+  setTimeout(() => { coverEl.hidden = true; }, 1300);
+  if (focus) $('.skip').focus({ preventScroll: true });
+}
+goBtn.addEventListener('click', () => { uncover(true); if (STILL) { warm(); land(); } });
 function land() {
+  uncover();
   if (landed) return; landed = true; flying = false; cancelAnimationFrame(raf);
   root.classList.add('fly'); root.dataset.phase = 'land'; loadTour();
   setTimeout(() => { root.classList.add('set'); if (!gone && !root.classList.contains('open') && document.activeElement === document.body) pin.focus({ preventScroll: true }); },
@@ -268,11 +289,15 @@ window.onTourProgress = p => { if (prev) prev(p); progress(p); };
 root.addEventListener('scroll', () => { root.scrollTop = 0; root.scrollLeft = 0; });
 addEventListener('resize', () => { layout(); if (!landed) { const c = cam(ft / DUR); want(c); pump(); render(c); hud(c, ft / DUR); } });
 layout();
-if (Q.get('fly') === '0' || CALM) { warm(); land(); } else fly();
+const STILL = Q.get('fly') === '0' || CALM;                    // no flight: the cover lifts straight onto the building
+requestAnimationFrame(() => root.classList.add('up'));
+if (Q.get('cover') === '0') uncover();
+if (STILL) { if (!held) { warm(); land(); } } else fly();
 
-// QA hooks: introFly(t) draws the descent at t = 0..1 (the pane throttles rAF), introLand(), introOpen(v), introEnter()
+// QA hooks: introGo() lifts the cover, introFly(t) draws the descent at t = 0..1 (the pane throttles rAF), introLand(), introOpen(v), introEnter()
+window.introGo = () => goBtn.click();
 window.introFly = t => {
-  flying = false; landed = false; cancelAnimationFrame(raf); root.classList.add('fly'); delete root.dataset.phase;
+  uncover(); flying = false; landed = false; cancelAnimationFrame(raf); root.classList.add('fly'); delete root.dataset.phase;
   const c = cam(t); want(c); pump(); render(c); hud(c, t);
   return { z: +c.z.toFixed(2), level: level(c.z), share: +loadedShare(c).toFixed(2), tiles: cache.size, loaded: [...cache.values()].filter(x => x.ok).length, pending, queued: queue.length };
 };

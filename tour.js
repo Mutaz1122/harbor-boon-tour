@@ -6,6 +6,7 @@ import { GLTFLoader } from './lib187/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from './lib187/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from './lib187/addons/loaders/KTX2Loader.js';
 import { createFX } from './fx.js?v=7';
+import { addPlaques, READ } from './plaques.js?v=1';
 
 const T = window.__tour || (window.__tour = {});
 const QS = new URLSearchParams(location.search);
@@ -375,24 +376,38 @@ function pick(cx, cy) {
   }
   return null;
 }
+// a room plaque in front of whatever else the ray meets (pick has just aimed the ray)
+const plaqueAt = r => { const q = PLQ.hit(ray); return q && (!r || q.distance < r.h.distance + .05) ? q.plaque : null; };
+function lookTo(f) { const dx = f.x - P.x, dy = f.y - P.y; let da = Math.atan2(-dx, dy) - P.tyaw; da = Math.atan2(Math.sin(da), Math.cos(da)); P.tyaw += da;
+  P.tpitch = Math.max(-.09, Math.min(.09, Math.atan2(f.h - EYE, Math.hypot(dx, dy) || 1))); }      // nearly level: the walls stay upright
+// tapped a plaque: walk up to it and turn to read it (already in front of it: just turn)
+function readPlaque(p) {
+  stopAuto(); let sx = p.x + p.nx * READ, sy = p.y + p.ny * READ;
+  // the place to read it from: straight in front; where furniture stands there, the nearest free floor a little back or to one side
+  find: for (const d of [READ, .95, 1.2, 1.5]) for (const o of [0, -.2, .2, -.4, .4, -.6, .6]) { const x = p.x + p.nx * d - p.ny * o, y = p.y + p.ny * d + p.nx * o;
+    if (freeS(x, y, RAD + .06) && reach(x, y)) { sx = x; sy = y; break find; } }
+  if (Math.hypot(sx - P.x, sy - P.y) > .3 && walkTo(sx, sy)) AUTO.face = p; else lookTo(p);
+}
 function tapAt(e) {
-  const r = pick(e.clientX, e.clientY); if (!r) return;
+  const r = pick(e.clientX, e.clientY), pl = plaqueAt(r); if (pl) { readPlaque(pl); return; }
+  if (!r) return;
   if (r.D) { stopAuto(); DTIP.done = true; doorGo(r.D, !r.D.to, 'tap'); return; }
-  walkTo(r.h.point.x, -r.h.point.z);
+  AUTO.face = null; walkTo(r.h.point.x, -r.h.point.z);
 }
 // desktop: the pointer shows which door a click would move. The door meshes are tried first (a few hundred triangles); the whole
 // model is only searched, for something in front of the door, while the mouse is on one
 const HOV = { xy: null, t: 0, on: false }; const DMESH = []; for (const D of DOORS) DMESH.push(...D.meshes);
 function hover(dt) {
   if (!HOV.xy || (HOV.t -= dt) > 0) return; HOV.t = .12; let on = false;
-  if (!drag && DMESH.length) { cam.updateMatrixWorld(); ray.far = Infinity; ray.setFromCamera(new THREE.Vector2(HOV.xy[0] / innerWidth * 2 - 1, -(HOV.xy[1] / innerHeight) * 2 + 1), cam);
-    if (ray.intersectObjects(DMESH, false).length) { const r = pick(HOV.xy[0], HOV.xy[1]); on = !!(r && r.D); } }
+  if (!drag && (DMESH.length || PLQ.meshes.length)) { cam.updateMatrixWorld(); ray.far = Infinity; ray.setFromCamera(new THREE.Vector2(HOV.xy[0] / innerWidth * 2 - 1, -(HOV.xy[1] / innerHeight) * 2 + 1), cam);
+    if (ray.intersectObjects(DMESH, false).length) { const r = pick(HOV.xy[0], HOV.xy[1]); on = !!(r && r.D); }
+    if (!on && PLQ.meshes.length && PLQ.hit(ray)) on = !!plaqueAt(pick(HOV.xy[0], HOV.xy[1])); }
   if (on !== HOV.on) { HOV.on = on; canvas.style.cursor = on ? 'pointer' : ''; }
 }
-const AUTO = { path: null, i: 0, stuck: 0, lastD: 0, goal: null, replan: 0 };
+const AUTO = { path: null, i: 0, stuck: 0, lastD: 0, goal: null, replan: 0, face: null };      // face: the plaque to turn to on arrival
 const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
 const ring = new THREE.Mesh(new THREE.RingGeometry(.16, .21, 40), ringMat); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 5; ring.visible = false; scene.add(ring);
-function stopAuto() { AUTO.path = null; AUTO.replan = 0; }
+function stopAuto() { AUTO.path = null; AUTO.replan = 0; AUTO.face = null; }
 function walkTo(tx, ty, M_ = 5, PRAD = RAD + .08, C = .1) { // M_: search margin around start and goal, widened when the way round leaves that box; PRAD: planning clearance
   // C: planning cells, finer than the narrowest doorway's free strip (and half that for the last try, see below)
   const x0 = Math.min(P.x, tx) - M_, y0 = Math.min(P.y, ty) - M_, nx = Math.ceil((Math.max(P.x, tx) + M_ - x0) / C), ny = Math.ceil((Math.max(P.y, ty) + M_ - y0) / C);
@@ -562,7 +577,7 @@ const stepCore = dt => {
   if (AUTO.path) doorsAhead();
   if (AUTO.path) {                                     // walk-to: head for the next waypoint, turn the view gently the same way
     const w = AUTO.path[AUTO.i], dx = w[0] - P.x, dy = w[1] - P.y, d = Math.hypot(dx, dy);
-    if (d < .12) { AUTO.i++; if (AUTO.i >= AUTO.path.length) stopAuto(); }
+    if (d < .12) { AUTO.i++; if (AUTO.i >= AUTO.path.length) { const fc = AUTO.face; stopAuto(); if (fc) { lookTo(fc); P.vx = P.vy = 0; } } }      // stops dead to read: no drifting on into the door beside the sign
     else {
       const az = Math.atan2(-dx, dy); let da = az - P.tyaw; da = Math.atan2(Math.sin(da), Math.cos(da)); P.tyaw += da * Math.min(1, dt * 3.2);
       const fx_ = -Math.sin(P.yaw), fy_ = Math.cos(P.yaw), rx_ = Math.cos(P.yaw), ry_ = Math.sin(P.yaw), sl = Math.min(1, d / .5);
@@ -593,15 +608,18 @@ const stepCore = dt => {
   P.bob += moving ? dt * 7.5 * Math.hypot(P.vx, P.vy) / 1.9 : 0;
   const k = 1 - Math.exp(-dt * 14); P.yaw += (P.tyaw - P.yaw) * k; P.pitch += (P.tpitch - P.pitch) * k;
   if (Math.abs(P.tyaw - P.yaw) < 1e-5) P.yaw = P.tyaw; if (Math.abs(P.tpitch - P.pitch) < 1e-5) P.pitch = P.tpitch;      // settle exactly, so the still view can refine
-  probes(dt);
+  probes(dt); if ((plqT -= dt) < 0) { plqT = .25; if (PLQ.near(P.x, P.y)) FX.touch(); }
 };
 function place() { cam.position.set(P.x, EYE + Math.sin(P.bob) * .018, -P.y); cam.rotation.set(P.pitch, P.yaw, 0); }
 const tp = (x, y, az = 0, pitch = -.04) => { stopAuto(); P.x = x; P.y = y; P.vx = P.vy = 0; P.bob = 0; setYawFromAz(az); P.pitch = P.tpitch = pitch; };
 FX.setup(L); FX.bind({ P, PU });
+// ---------------------------------------------------------------- room plaques (plaques.js): not in the bake, lit by their own wall
+let PLQ = { list: [], meshes: [], hit: () => null, near: () => false }, plqT = 0;
 // ---------------------------------------------------------------- warm-up
 phase(.93, .995); await new Promise(r => setTimeout(r, 40));          // let the page paint before the long synchronous compile
 scene.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map', 'lightMap', 'normalMap', 'roughnessMap']) if (m[k]) renderer.initTexture(m[k]); }); });
 if (PROBES.length) { const p0 = probeFor(P.x, P.y); if (p0) { const t0 = await probeLoad(p0); if (t0) probeApply(p0, t0); } }
+if (QS.get('plaques') !== '0') try { PLQ = await addPlaques({ THREE, scene, root, renderer, HDR: FX.HDR, MOB }); } catch (e) { console.warn('plaques', e); }
 const onResize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = lensFov(innerWidth < innerHeight ? 80 : 70); cam.updateProjectionMatrix(); preN = 0; };
 let preN = 0; onResize(); addEventListener('resize', onResize);
 place(); renderer.compile(scene, cam);
@@ -635,7 +653,7 @@ const doorInfo = D => ({ name: D.name, kind: D.kind, state: D.t === D.to ? (D.to
 window.__walk = window.tourDebug = { FX, P, L, G, META, keys, step, place, draw, tp, walkTo, AUTO, tryMove, freeAt, freeS, freeLevel: (x, y, rad) => freeAt(x, y, rad), nearestFree, reach, RAD,
   // doors: the list (t: 0 closed .. 1 open); door(name) toggles, door(name, true | false) opens / closes, door(name, open, true) at once.
   // Returns the door's entry, false when it refuses (it would close onto the walker), null for an unknown name. pick(x, y): what a tap there lands on.
-  get doors() { return DOORS.map(doorInfo); }, DOORS, doorsStep, pick, enclosed,
+  get doors() { return DOORS.map(doorInfo); }, DOORS, doorsStep, pick, enclosed, get plaques() { return PLQ; }, readPlaque,
   door: (name, open, now) => { const D = DOORS.find(d => d.name === name); if (!D) return null; if (!doorGo(D, open === undefined ? !D.to : !!open, 'api')) return false;
     if (now) { D.t = D.to; doorSet(D); } return doorInfo(D); },
   renderer, scene, cam, ktx2, TIER, GPU, get PR() { return PR; }, PROBES, PROBE_MATS, PU, probeFor, get probe() { return probeCur; }, get started() { return started; },
