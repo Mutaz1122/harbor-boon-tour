@@ -86,7 +86,7 @@ else root.classList.add('covered'), root.innerHTML = `
     <div class="act">
       <button class="start" type="button"><span class="fill"></span><span class="t">ابدأ الجولة</span></button>
       <p class="foot">
-        <a href="https://maps.app.goo.gl/BxcKtA9wY1PHrVc17" target="_blank" rel="noopener">الموقع على الخريطة</a><span class="sep">·</span><a href="tel:920006805" dir="ltr">9200 06805</a><span class="sep">·</span><a href="https://rasf.sa" target="_blank" rel="noopener" dir="ltr">rasf.sa</a>
+        <a href="https://maps.app.goo.gl/BxcKtA9wY1PHrVc17" target="_blank" rel="noopener">الموقع على الخريطة</a><span class="sep">·</span><a href="tel:+966562442581" dir="ltr">056 244 2581</a><span class="sep">·</span><a href="https://vera.com.sa" target="_blank" rel="noopener" dir="ltr">vera.com.sa</a>
       </p>
     </div>
   </section>`;
