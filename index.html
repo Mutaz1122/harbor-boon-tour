@@ -25,6 +25,13 @@
     background: rgba(18,18,20,.22); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); pointer-events: none; opacity: 0; transition: opacity .15s ease; }
   #joy i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(244,239,232,.85); }
   #joy.on { opacity: 1; }
+  /* phones and tablets: the stick is always there, bottom left, and the hint line sits above it */
+  body.touch #joy { left: calc(26px + env(safe-area-inset-left, 0px)); bottom: calc(30px + env(safe-area-inset-bottom, 0px)); top: auto; margin: 0; opacity: .82;
+    border-color: rgba(244,239,232,.5); background: rgba(18,18,20,.3); }
+  body.touch #joy i { transition: transform .12s ease; }
+  body.touch #joy.on { opacity: 1; }
+  body.touch #joy.on i { transition: none; }
+  body.touch #hint:not(.err) { bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
   #intro { position: fixed; inset: 0; }
 </style>
 </head>
@@ -34,7 +41,7 @@
 <div id="joy"><i></i></div>
 <!-- the intro layer (above the canvas). intro.js loads the viewer module named in data-tour once the opening flight has landed (at once with ?auto=1);
      the tour then warms up behind the intro and takes no input until startTour(). -->
-<div id="intro" data-tour="tour.js?v=8" data-warm="apt/apt_ktx.glb"></div>
+<div id="intro" data-tour="tour.js?v=9" data-warm="apt/apt_ktx.glb"></div>
 <script>
 // Hooks for the intro layer (defined before the tour module loads, so they exist from the first line of any later script):
 //   window.tourReady       Promise: resolves when the interior is loaded and every shader is built (rejects if loading fails)

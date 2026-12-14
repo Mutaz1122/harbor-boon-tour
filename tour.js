@@ -321,32 +321,40 @@ const JR = 58;                                   // joystick radius (px)
 let hintT = 0, hintHold = 0; const hideHint = force => { if (!failed && (force === true || performance.now() > hintHold)) hintEl.classList.remove('on'); };
 // a short line in the hint bar; it stays at least 1.8 s even while keys are held (every key repeat hides the hint otherwise)
 const say = (txt, ms = 2400) => { if (failed) return; hintEl.textContent = txt; hintEl.classList.add('on'); hintHold = performance.now() + 1800; clearTimeout(hintT); hintT = setTimeout(() => hideHint(true), ms); };
+function joyMove(e) {
+  const dx = (e.clientX - J.cx) / JR, dy = (e.clientY - J.cy) / JR, l = Math.hypot(dx, dy) || 1e-6; J.mx = Math.max(J.mx, l * JR);
+  const m = Math.max(0, Math.min(1, (Math.min(l, 1) - .12) / .88));          // small dead zone, full speed at the rim
+  J.x = dx / l * m; J.y = dy / l * m; const kl = Math.min(l, 1); knob.style.transform = `translate(${dx / l * kl * JR * .62}px,${dy / l * kl * JR * .62}px)`;
+}
 function attachInput() {
   addEventListener('keydown', e => { keys[e.code] = true; hideHint(); });
   addEventListener('keyup', e => keys[e.code] = false);
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
   canvas.addEventListener('pointerdown', e => {
     hideHint();
-    if (e.pointerType === 'touch' && e.clientX < innerWidth * .45 && J.id === null) {          // floating joystick under the thumb
-      J.id = e.pointerId; J.cx = e.clientX; J.cy = e.clientY; J.t = performance.now(); J.mx = 0; J.x = J.y = 0;
-      joy.style.left = J.cx + 'px'; joy.style.top = J.cy + 'px'; knob.style.transform = ''; joy.classList.add('on'); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} stopAuto(); return;
+    if (e.pointerType === 'touch' && J.id === null) {
+      // phones and tablets: the stick is on screen from the start, bottom left; a touch on it (or just around it) takes it, any other
+      // touch looks around or taps. Touch screens of laptops keep the stick that appears under the thumb on the left of the screen
+      const fixed = document.body.classList.contains('touch'), r = fixed ? joy.getBoundingClientRect() : null;
+      const cx = fixed ? r.left + r.width / 2 : e.clientX, cy = fixed ? r.top + r.height / 2 : e.clientY;
+      if (fixed ? Math.hypot(e.clientX - cx, e.clientY - cy) < JR * 1.45 : e.clientX < innerWidth * .45) {
+        J.id = e.pointerId; J.cx = cx; J.cy = cy; J.t = performance.now(); J.mx = 0; J.x = J.y = 0; J.fixed = fixed;
+        if (fixed) joyMove(e); else { joy.style.left = cx + 'px'; joy.style.top = cy + 'px'; knob.style.transform = ''; }
+        joy.classList.add('on'); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} stopAuto(); return;
+      }
     }
     if (drag) return;
     HOV.xy = null; if (HOV.on) { HOV.on = false; canvas.style.cursor = ''; }
     drag = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now(), mx: 0 }; canvas.classList.add('drag'); try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   });
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerId === J.id) {
-      const dx = (e.clientX - J.cx) / JR, dy = (e.clientY - J.cy) / JR, l = Math.hypot(dx, dy) || 1e-6; J.mx = Math.max(J.mx, l * JR);
-      const m = Math.max(0, Math.min(1, (Math.min(l, 1) - .12) / .88));          // small dead zone, full speed at the rim
-      J.x = dx / l * m; J.y = dy / l * m; const kl = Math.min(l, 1); knob.style.transform = `translate(${dx / l * kl * JR * .62}px,${dy / l * kl * JR * .62}px)`; return;
-    }
+    if (e.pointerId === J.id) { joyMove(e); return; }
     if (!drag && e.pointerType === 'mouse') { HOV.xy = [e.clientX, e.clientY]; return; }
     if (!drag || e.pointerId !== drag.id) return; const k = (e.pointerType === 'touch' ? .0048 : .0038);
     drag.mx += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
     P.tyaw += (e.clientX - drag.x) * k; P.tpitch = Math.max(-1.2, Math.min(1.2, P.tpitch + (e.clientY - drag.y) * k)); drag.x = e.clientX; drag.y = e.clientY; });
   const endPtr = e => {
-    if (e.pointerId === J.id) { const tap = J.mx < 8 && performance.now() - J.t < 300; J.id = null; J.x = J.y = 0; joy.classList.remove('on'); if (tap) tapAt(e); return; }
+    if (e.pointerId === J.id) { const tap = !J.fixed && J.mx < 8 && performance.now() - J.t < 300; J.id = null; J.x = J.y = 0; knob.style.transform = ''; joy.classList.remove('on'); if (tap) tapAt(e); return; }
     if (drag && e.pointerId === drag.id) { if (drag.mx < 7 && performance.now() - drag.t < 350) tapAt(e); drag = null; canvas.classList.remove('drag'); }
   };
   canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
@@ -605,7 +613,7 @@ T.start = () => {
   if (started) return; started = true; attachInput();
   const [sx, sy] = nearestFree(ST.x, ST.y); tp(sx, sy, ST.az);
   const touch = MOB || matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
-  hintEl.textContent = touch ? 'إبهامك يسار الشاشة للمشي · اسحب يمينها للتلفّت · المس الأرض لتمشي إليها' : 'اسحب للتلفّت · W A S D أو الأسهم للمشي · انقر على الأرض للذهاب إليها';
+  hintEl.textContent = touch ? 'حرّك العصا للمشي · اسحب الشاشة للتلفّت · المس الأرض لتمشي إليها' : 'اسحب للتلفّت · W A S D أو الأسهم للمشي · انقر على الأرض للذهاب إليها';
   DTIP.touch = touch; DTIP.t = 7;                 // the door tip waits for this line to go
   hintEl.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(hideHint, 6000);
 };
