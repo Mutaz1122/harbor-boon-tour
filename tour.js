@@ -245,6 +245,8 @@ for (const D of DOORS) {                          // the model must stand where 
   const p0 = D.node.position.clone(), q0 = D.node.quaternion.clone(); doorSet(D); doorSeg(D, 1, D.so);
   if (p0.distanceTo(D.node.position) > .003 || q0.angleTo(D.node.quaternion) > .004) console.warn('door', D.name, 'the model and meta.json disagree on its built pose', p0.distanceTo(D.node.position), q0.angleTo(D.node.quaternion));
 }
+// A door may open less far for the visitor than it was built (meta "open_walk"): a leaf that, wide open, would stand across a way out
+for (const D of DOORS) { const d = (META.doors || []).find(x => x.name === D.name); if (d && d.open_walk) { D.o = d.open_walk; if (D.t === 1) doorSet(D); doorSeg(D, 1, D.so); } }
 // The visit starts with every door closed, whatever pose the model was built in: a door opens when the visitor walks at it and
 // closes again behind them (a door they opened or closed by hand stays as they left it). ?doors=open keeps the built pose (QA).
 if (QS.get('doors') !== 'open') for (const D of DOORS) { D.t = D.to = 0; doorSet(D); }
@@ -391,8 +393,8 @@ const AUTO = { path: null, i: 0, stuck: 0, lastD: 0, goal: null, replan: 0 };
 const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
 const ring = new THREE.Mesh(new THREE.RingGeometry(.16, .21, 40), ringMat); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 5; ring.visible = false; scene.add(ring);
 function stopAuto() { AUTO.path = null; AUTO.replan = 0; }
-function walkTo(tx, ty, M_ = 5, PRAD = RAD + .08) { // M_: search margin around start and goal, widened when the way round leaves that box; PRAD: planning clearance
-  const C = .1;                                 // planning cells: finer than the narrowest doorway's free strip
+function walkTo(tx, ty, M_ = 5, PRAD = RAD + .08, C = .1) { // M_: search margin around start and goal, widened when the way round leaves that box; PRAD: planning clearance
+  // C: planning cells, finer than the narrowest doorway's free strip (and half that for the last try, see below)
   const x0 = Math.min(P.x, tx) - M_, y0 = Math.min(P.y, ty) - M_, nx = Math.ceil((Math.max(P.x, tx) + M_ - x0) / C), ny = Math.ceil((Math.max(P.y, ty) + M_ - y0) / C);
   const cache = new Int8Array(nx * ny).fill(-1);
   // plan with a margin (the walk itself uses RAD) so a planned path never grazes a jamb; a doorway narrower than that margin is retried tight
@@ -405,7 +407,7 @@ function walkTo(tx, ty, M_ = 5, PRAD = RAD + .08) { // M_: search margin around 
     return cache[k] === 1; };
   // goal: the free cell nearest the tapped point (furniture / walls: stop next to it)
   let gi = Math.floor((tx - x0) / C), gj = Math.floor((ty - y0) / C), best = null;
-  for (let r = 0; r <= 14 && !best; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+  for (let r = 0; r <= Math.round(1.4 / C) && !best; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
     if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !ok(gi + di, gj + dj) || !reach(x0 + (gi + di + .5) * C, y0 + (gj + dj + .5) * C)) continue; const d = Math.hypot(di, dj); if (!best || d < best[2]) best = [gi + di, gj + dj, d]; }
   if (!best) return false; gi = best[0]; gj = best[1];
   // A* (octile)
@@ -425,7 +427,8 @@ function walkTo(tx, ty, M_ = 5, PRAD = RAD + .08) { // M_: search margin around 
       if (ng < g[nk]) { g[nk] = ng; from[nk] = ck; push([ng + hf(ni, nj), ni, nj]); }
     }
   }
-  if (!found) { if (M_ < 30) return walkTo(tx, ty, 30, PRAD); if (PRAD > RAD + .02) return walkTo(tx, ty, 30, RAD + .01); return false; }   // tight retry: a door free for the walker but not for the margin
+  if (!found) { if (C < .06) return false; if (M_ < 30) return walkTo(tx, ty, 30, PRAD); if (PRAD > RAD + .02) return walkTo(tx, ty, 30, RAD + .01);   // tight retry: a door free for the walker but not for the margin
+    return walkTo(tx, ty, 8, RAD + .01, .05); }        // last: half-size cells, for a way left only a hand wide (past the end of an open leaf)
   let pts = []; for (let k = gj * nx + gi; k !== -1 && k !== start; k = from[k]) pts.push([x0 + (k % nx + .5) * C, y0 + (Math.floor(k / nx) + .5) * C]);
   pts.reverse();
   // smooth: keep a point only when the straight line to the next one would hit something
@@ -445,8 +448,9 @@ function walkTo(tx, ty, M_ = 5, PRAD = RAD + .08) { // M_: search margin around 
 let hitDoor = null, nudged = false;              // the door that stopped the last tryMove; a door moved the walker this step
 function doorOK(x, y) {
   for (const D of DOORS) {
+    if (D.kind === 'slide' && D.t === 1 && D.to === 1) continue;     // a sliding leaf fully open is parked along a fixed pane or inside its wall: the grid already keeps the walker off that, and the leaf's end must not narrow the way through
     const d1 = segD(D.s, x, y);
-    if (d1 >= D.R) {                              // clear of the leaf; but not into the way of a door that is swinging open
+    if (d1 >= D.R) {                             // clear of the leaf; but not into the way of a door that is swinging open
       if (D.to > D.t && sweepD(D, x, y, D.t, 1) < D.R && sweepD(D, P.x, P.y, D.t, 1) >= D.R) { hitDoor = D; return false; }
       continue;
     }
@@ -564,9 +568,17 @@ const stepCore = dt => {
       const fx_ = -Math.sin(P.yaw), fy_ = Math.cos(P.yaw), rx_ = Math.cos(P.yaw), ry_ = Math.sin(P.yaw), sl = Math.min(1, d / .5);
       f_ = (dx * fx_ + dy * fy_) / d * sl; s_ = (dx * rx_ + dy * ry_) / d * sl;
       AUTO.stuck = d < AUTO.lastD - .002 || doorMoving() ? 0 : AUTO.stuck + dt; AUTO.lastD = d;      // waiting for a door is not being stuck
-      if (AUTO.stuck > .45) {                     // held by something the smoothed path grazed: plan again from where the walker really stands (three tries a goal)
+      if (AUTO.stuck > .45) {                     // held by something the smoothed path grazed: plan again from where the walker really stands (seven tries a goal)
+        // first ease the walker a hand's width towards the open side (the middle of a narrow doorway), where the new plan has room
+        const cl = (x, y) => { const i = Math.floor((x - G.x0) * G.res), j = G.h - 1 - Math.floor((y - G.y0) * G.res); return i < 0 || j < 0 || i >= G.w || j >= G.h ? 0 : G.D[j * G.w + i]; }, e = 1 / G.res;
+        // and away from the end of an open leaf it is brushing
+        for (let q = 0; q < 6; q++) { let gx = cl(P.x + e, P.y) - cl(P.x - e, P.y), gy = cl(P.x, P.y + e) - cl(P.x, P.y - e), gl = Math.hypot(gx, gy); if (gl) { gx /= gl; gy /= gl; }
+          for (const D of DOORS) { if (D.t === 0 || (D.kind === 'slide' && D.t === 1)) continue; const s = D.s, dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((P.x - s[0]) * dx + (P.y - s[1]) * dy) / l2)) : 0;
+            const vx = P.x - s[0] - dx * u, vy = P.y - s[1] - dy * u, vl = Math.hypot(vx, vy); if (vl > 1e-4 && vl < D.R + .1) { gx += 2 * vx / vl; gy += 2 * vy / vl; } }
+          gl = Math.hypot(gx, gy); if (!gl) break;
+          const ax = P.x + gx / gl * .02, ay = P.y + gy / gl * .02; if (!freeS(ax, ay) || !doorOK(ax, ay)) break; P.x = ax; P.y = ay; }
         const g = AUTO.goal, key = g[0] + ',' + g[1]; if (AUTO.tkey !== key) { AUTO.tkey = key; AUTO.tries = 0; }
-        if (++AUTO.tries > 3 || !walkTo(g[0], g[1])) { stopAuto(); AUTO.tkey = null; } }
+        if (++AUTO.tries > 7 || !walkTo(g[0], g[1])) { stopAuto(); AUTO.tkey = null; } }
     }
   }
   ringMat.opacity = AUTO.path ? Math.min(.85, ringMat.opacity + dt * 3) : Math.max(0, ringMat.opacity - dt * 2.5); ring.visible = ringMat.opacity > .01;
